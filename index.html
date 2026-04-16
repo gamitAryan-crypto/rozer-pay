@@ -1,0 +1,115 @@
+﻿<!DOCTYPE html>
+<html lang="gu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Razorpay Store</title>
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f2f5; padding: 20px; }
+        .container { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; }
+        .card { background: white; border-radius: 12px; padding: 20px; width: 280px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); text-align: center; transition: 0.3s; }
+        .card:hover { transform: translateY(-5px); }
+        .product-img { width: 100%; height: 180px; object-fit: contain; margin-bottom: 15px; }
+        .price { color: #1a73e8; font-weight: bold; font-size: 1.4em; margin: 10px 0; }
+        .stock-info { color: #666; margin-bottom: 10px; }
+        .qty-input { width: 60px; padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
+        .pay-btn { background-color: #3399cc; color: white; border: none; padding: 12px; border-radius: 6px; cursor: pointer; width: 100%; font-size: 1em; font-weight: bold; }
+        .pay-btn:disabled { background-color: #ccc; }
+        .features-list { text-align: left; font-size: 0.85em; color: #555; height: 80px; overflow: hidden; }
+    </style>
+</head>
+<body>
+
+    <h2 style="text-align: center; color: #333;">Smart ITI Store</h2>
+    
+    <div id="product-list" class="container">
+        ડેટા લોડ થઈ રહ્યો છે...
+    </div>
+
+    <script>
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxzJDoTLCVCDcl-AJBBFLzYMoDKtvjgGLWx3KUI2kdHisK8aJveCn6nf8j98cesDHZS/exec";
+        const RAZORPAY_KEY_ID = "rzp_test_SY62siopJitLIa"; // rzp_test_...
+
+        async function loadProducts() {
+            const container = document.getElementById('product-list');
+            try {
+                const response = await fetch(WEB_APP_URL);
+                const products = await response.json();
+                container.innerHTML = ""; 
+
+                products.forEach(p => {
+                    const featuresArray = p.Features ? p.Features.split(',') : [];
+                    let featuresHTML = featuresArray.map(f => `<li>${f.trim()}</li>`).join('');
+
+                    const card = document.createElement('div');
+                    card.className = 'card';
+                    card.innerHTML = `
+                        <img src="${p.ImageURL}" class="product-img">
+                        <h3>${p.ProductName}</h3>
+                        <p class="price">₹${p.Price}</p>
+                        <p class="stock-info">સ્ટોક: ${p.Stock}</p>
+                        <ul class="features-list">${featuresHTML}</ul>
+                        <div style="margin: 15px 0;">
+                            <label>નંગ:</label>
+                            <input type="number" id="qty-${p.row}" class="qty-input" value="1" min="1" max="${p.Stock}">
+                        </div>
+                        <button class="pay-btn" onclick="startRazorpay('${p.ProductName}', ${p.Price}, ${p.row})" ${p.Stock <= 0 ? 'disabled' : ''}>
+                            ${p.Stock <= 0 ? 'આઉટ ઓફ સ્ટોક' : 'હમણાં ખરીદો'}
+                        </button>
+                    `;
+                    container.appendChild(card);
+                });
+            } catch (error) {
+                container.innerHTML = "ભૂલ આવી છે!";
+            }
+        }
+
+        function startRazorpay(name, price, row) {
+            const qty = document.getElementById(`qty-${row}`).value;
+            const totalAmount = price * qty * 100; // Razorpay પૈસામાં ગણતરી કરે છે (100 = 1 Rupee)
+
+            const options = {
+                "key": RAZORPAY_KEY_ID,
+                "amount": totalAmount,
+                "currency": "INR",
+                "name": "My ITI Store",
+                "description": "Payment for " + name,
+                "handler": async function (response) {
+                    // જો પેમેન્ટ સફળ થાય તો જ આ ફંક્શન ચાલશે
+                    alert("પેમેન્ટ સફળ! પેમેન્ટ ID: " + response.razorpay_payment_id);
+                    await updateStockInSheet(name, qty);
+                },
+                "prefill": {
+                    "name": "Customer Name",
+                    "email": "customer@example.com"
+                },
+                "theme": { "color": "#3399cc" }
+            };
+
+            const rzp = new Razorpay(options);
+            rzp.open();
+        }
+
+        async function updateStockInSheet(name, qty) {
+    try {
+        // FormData નો ઉપયોગ કરવાથી CORS ની સમસ્યા ઓછી નડશે
+        const formData = new FormData();
+        formData.append("productName", name);
+        formData.append("quantity", qty);
+
+        await fetch(WEB_APP_URL, {
+            method: "POST",
+            body: formData // JSON ને બદલે FormData મોકલો
+        });
+        
+        alert("સ્ટોક અપડેટ થઈ ગયો છે!");
+        loadProducts(); // લિસ્ટ રિફ્રેશ કરો
+    } catch (e) {
+        console.error("Stock update failed", e);
+    }
+}
+        window.onload = loadProducts;
+    </script>
+</body>
+</html>
